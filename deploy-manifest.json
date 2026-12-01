@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-01T17:55:48.520Z",
+  "generatedAt": "2026-12-01T18:14:42.660Z",
   "repo": "https://github.com/lolisd1/ledger-town-offline.git",
   "base": "https://lolisd1.github.io/ledger-town-offline",
   "files": {
@@ -1225,8 +1225,8 @@
       "sha256": "e7317d4d68ea100ba2609d8595f0eba532704da86b94a0cc96694a7789ca86dc"
     },
     "web/app.bundle.js": {
-      "bytes": 1088099,
-      "sha256": "a93e86bbe8f3a4e00addfc48b8b280208e2d21bb5e1083e3937aa5b7108e99be"
+      "bytes": 1095025,
+      "sha256": "57ac39c4b804fd4992b10510d1e6b05f75a9069dc89cd9beb3e949765251ce72"
     },
     "web/bgm.js": {
       "bytes": 14178,
@@ -1255,7 +1255,7 @@
   },
   "offlineSingle": {
     "path": "board-live/dist-offline/账簿小镇-离线单文件.html",
-    "bytes": 75166053,
-    "sha256": "b0ce7dc26b8f6331649aad1515a1a495449c0f4c395e5387f0a187ee06ea8333"
+    "bytes": 75172979,
+    "sha256": "abbbea15d9a1d5f29033c55f4574025338b5dcd956e054b74f1c5de2ad901487"
   }
 }
