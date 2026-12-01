@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>账簿小镇</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2314101c'/%3E%3Crect x='4' y='3' width='8' height='10' fill='%23e8b93c'/%3E%3Crect x='6' y='5' width='4' height='1' fill='%2314101c'/%3E%3Crect x='6' y='8' width='4' height='1' fill='%2314101c'/%3E%3C/svg%3E">
+<style>
+  /* 外壳只负责三件事：垫底色、把 390×844 的逻辑舞台摆到窗口正中、画一圈屏幕边。
+     所有游戏样式都来自 mp/app.wxss 与各页 wxss，不在这里重复。 */
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #08060c; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  /* 安全区转成数字交给 host.js 算缩放。JS 读不到 env()，所以只能从 CSS 变量绕一手。
+     取不到时是 0px，桌面与老 WebView 的行为完全不变。 */
+  :root {
+    --sat: env(safe-area-inset-top, 0px);
+    --sab: env(safe-area-inset-bottom, 0px);
+  }
+  #mp-root { position: fixed; inset: 0; }
+
+  /* 逻辑舞台：固定 390×844，靠 transform 放大，不重排 ——
+     这样 canvas 的 offsetWidth 永远是真的布局尺寸，画布不会被缩水。 */
+  #mp-wrap {
+    position: absolute; overflow: hidden; background: #14101c;
+    transform-origin: top left;
+    box-shadow: 0 0 0 1px #2b2340, 0 20px 70px rgba(0, 0, 0, .66);
+  }
+  #mp-page { width: 100%; height: 100%; position: relative; }
+
+  /* 小程序 view 默认是块级、box-sizing:border-box；这里把默认值对齐，
+     省得每个页面都去写一遍。 */
+  #mp-page div, #mp-page span, #mp-page button { box-sizing: border-box; }
+  #mp-page img { display: block; }
+  #mp-page canvas { display: block; }
+
+  /* 2026-12-02：像素字。mp/app.wxss 已经改过，但 web/app.bundle.js 是打包产物，
+     本次不重打包，所以在这里补一份同样的 @font-face 与基础字族。
+     #mp-page（id 选择器）压过 bundle 里的 page 元素选择器；横屏层里少数
+     特意钉死 Songti 的账页/标题仍然保留宋体，不做全局 !important 覆盖。 */
+  @font-face {
+    font-family: "FusionPixel";
+    src: url("../mp/fonts/fusion-pixel-12px-cn.woff2") format("woff2"),
+         url("../mp/fonts/fusion-pixel-12px-cn.ttf") format("truetype");
+    font-weight: normal; font-style: normal; font-display: swap;
+  }
+  /* bundle 里编译后的 page 选择器就是 #mp-page，同特异性且后注入会赢，
+     所以这里用两层 id 压过去；不碰 !important，保留横屏层钉死的宋体。 */
+  #mp-root #mp-page { font-family: "FusionPixel", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+
+  /* 🔴 去掉浏览器原生按钮外观 —— 选择器必须是**裸标签** button。
+     写成 `#mp-page button` 就是（1,0,1），比小程序自己的 `.btn`（0,1,0）还硬，
+     于是全项目每个 `.btn` 的背景、边框、内边距、字号都被这条 reset 压成透明，
+     表现为「按钮只剩一行字，上下各一条细线」。
+     2026-11-16 踩的：首页「开始」没有框，第一眼被当成设计问题，其实是这条。 */
+  button {
+    font: inherit; color: inherit; border: 0; background: none; padding: 0;
+    cursor: pointer; -webkit-tap-highlight-color: transparent;
+  }
+
+  .mp-toast {
+    position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
+    max-width: 74%; padding: 9px 16px; border-radius: 5px;
+    background: rgba(10, 8, 16, .9); color: #f2e8d6;
+    border: 1px solid rgba(232, 185, 60, .28);
+    font-size: 13px; line-height: 1.5; text-align: center;
+    display: none; z-index: 9999; pointer-events: none;
+  }
+
+  /* 窗口太小时的提示，只在极端情况下出现 */
+  #mp-hint {
+    position: fixed; left: 0; right: 0; bottom: 8px; text-align: center;
+    color: #4d4260; font-size: 12px; pointer-events: none; display: none;
+  }
+  @media (max-width: 420px), (max-height: 520px) {
+    #mp-wrap { box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+<div id="mp-root"><div id="mp-wrap"><div id="mp-page"></div></div></div>
+<div id="mp-hint">窗口太小，把浏览器拉大一点</div>
+
+<!-- 资源根：本地开发时 index.html 与 mp/ 是兄弟目录，所以是 ../mp。
+     打包成 TapTap H5 包时，mp/ 会变成同一个文件夹里的子目录，
+     tools/pack-taptap.py 会把这一行换成 'mp'。改结构前先看 host.js 那段注释。 -->
+<script>window.__MP_MP_BASE__ = '../mp';</script>
+<script src="app.bundle.js"></script>
+<!-- 🔴 真横屏重排层必须排在 host.js 之前：它在 boot() 前把外壳舞台
+     从 390×844 换成 1280×720，并给宽屏注入三栏样式。竖屏时什么都不做。 -->
+<script src="landscape-cover-20261128.js"></script>
+<!-- 环境音（B7/H-01 起播；B9/L-03 加场景床）：首个用户手势后才起播，一条流按场换源 ——
+     不在对局里放 mp/sfx/ambience.m4a（主题，0.35 × __MP_VOL__）；
+     打斗中换成该场的床 mp/sfx/amb-{night,rain,market,fire}.wav（0.50 × __MP_VOL__）。
+     开关键 localStorage['lt-bgm-v1']，'0' 为静音；想把床关掉只留主题，改 bgm.js 的 BED_ON。
+     必须排在 host.js 之前（它只读 __MP_MP_BASE__ / __MP_VOL__，加载期不依赖 host），
+     pc.js 与 wide.js 在运行时通过 window.__MP_BGM__ 拿它。 -->
+<script src="bgm.js"></script>
+<script src="host.js"></script>
+<!-- PC 外壳层：键盘 / 全屏 / 设置。必须排在 host.js 之后（它要读渲染后的 DOM）。
+     小程序那边不加载这个文件，所以里面的东西不会变成 mp/ 里的脏分支。 -->
+<script src="pc.js"></script>
+<!-- Steam / PC 竖屏外围延展：landscape.js 开启时自己让路，两条路不会打架。 -->
+<script src="wide.js"></script>
+</body>
+</html>
